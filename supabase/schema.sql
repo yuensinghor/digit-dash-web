@@ -77,6 +77,14 @@ from public.tier_runs
 where cleared_basic = true
 group by tier;
 
+-- View: leaderboard rows with a numeric rank column, so queries can ORDER BY
+-- correctly at the database level instead of pulling an arbitrary slice and
+-- sorting client-side (which silently drops top players once the table grows
+-- past whatever LIMIT the client requested).
+create or replace view public.ladder_leaderboard_ranked as
+select *, tier_rank(highest_tier) as tier_rank_val
+from public.ladder_leaderboard;
+
 -- Row Level Security
 alter table public.profiles enable row level security;
 alter table public.player_progress enable row level security;

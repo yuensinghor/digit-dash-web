@@ -20,6 +20,7 @@ export class FlapBoard {
   private newFaceEls: HTMLDivElement[] = [];
   private innerEls: HTMLDivElement[] = [];
   private current: string[] = [];
+  private pendingHandlers: (Array<() => void>)[] = [];
   private spec: (typeof SIZE_SPEC)[TileSize];
   private tone: 'amber' | 'ivory';
 
@@ -44,6 +45,7 @@ export class FlapBoard {
     this.newFaceEls = [];
     this.innerEls = [];
     this.current = new Array(length).fill(' ');
+    this.pendingHandlers = new Array(length).fill(null).map(() => []);
     const faceColor = this.tone === 'amber' ? theme.color.signalAmber : theme.color.flapIvory;
     const bgColor = theme.color.casing;
 
@@ -115,15 +117,30 @@ export class FlapBoard {
 
       newFace.textContent = ch;
       inner.style.transform = 'rotateY(-180deg)';
+
+      // If a previous flip on this tile is still mid-flight, its transitionend
+      // was cancelled by CSS (never fires) — clean up that stale listener now
+      // so it can't fire later with an outdated captured value.
+      const pending = this.pendingHandlers[i];
+      pending.forEach(h => inner.removeEventListener('transitionend', h));
+      pending.length = 0;
+
       const onEnd = () => {
-        oldFace.textContent = ch;
+        // Always read the LIVE current value, not the `ch` captured when this
+        // flip started — by the time this fires, current[i] may have moved on.
+        const finalCh = this.current[i];
+        oldFace.textContent = finalCh;
+        newFace.textContent = finalCh;
         inner.style.transition = 'none';
         inner.style.transform = 'rotateY(0deg)';
         // Force reflow before restoring the transition for the next flip
         void inner.offsetHeight;
         inner.style.transition = 'transform 0.16s cubic-bezier(.45,0,.55,1)';
         inner.removeEventListener('transitionend', onEnd);
+        const idx = this.pendingHandlers[i].indexOf(onEnd);
+        if (idx !== -1) this.pendingHandlers[i].splice(idx, 1);
       };
+      this.pendingHandlers[i].push(onEnd);
       inner.addEventListener('transitionend', onEnd);
     });
   }

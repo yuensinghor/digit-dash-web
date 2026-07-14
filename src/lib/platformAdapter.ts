@@ -1,4 +1,4 @@
-import type { LadderEntry, SquadEntry, TierRunMeta, Tier } from '../shared/types';
+import type { LadderEntry, SquadEntry, TierRunMeta, ChallengerSnapshot } from '../shared/types';
 
 /**
  * Everything that differs between "standalone site" and "portal build"
@@ -11,18 +11,18 @@ export interface PlatformAdapter {
   readonly kind: 'standalone' | 'poki' | 'crazygames';
 
   // ── Ads ──────────────────────────────────────────────────────────────
-  /** Resolves true if the reward should be granted (ad watched to completion). */
   showRewardedAd(): Promise<boolean>;
   showInterstitialAd(): Promise<void>;
-  /** Call once per gameplay "round" start/stop, some portals use this for ad pacing. */
   notifyGameplayStart(): void;
   notifyGameplayStop(): void;
 
   // ── Leaderboard ──────────────────────────────────────────────────────
   fetchLadder(limit?: number): Promise<LadderEntry[]>;
-  fetchSquad(userId: string, limit?: number): Promise<SquadEntry[]>;
+  /** Mutual list: people this user invited, plus whoever invited this user. */
+  fetchSquad(userId: string, invitedByUserId?: string | null, limit?: number): Promise<SquadEntry[]>;
   submitTierRun(meta: TierRunMeta): Promise<LadderEntry[]>;
-  fetchTierBenchmark(tier: Tier): Promise<number | null>;
+  /** Look up a challenger by their invite code, for the Challenge Flow landing screen. */
+  fetchChallengerByInviteCode(inviteCode: string): Promise<ChallengerSnapshot | null>;
 
   // ── Save data ────────────────────────────────────────────────────────
   saveProgress(userId: string, key: string, value: unknown): Promise<void>;
@@ -35,7 +35,6 @@ export interface PlatformAdapter {
   grantUnlimitedQuitRetry(userId: string): void;
 }
 
-/** Small local-storage helper shared by adapters for save/quit-gating fallback. */
 export function lsKey(userId: string, key: string): string {
   return `dd_${userId}_${key}`;
 }

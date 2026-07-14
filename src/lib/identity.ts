@@ -184,3 +184,26 @@ export async function resolveIdentity(guestNicknameFallback?: string): Promise<I
 export function buildInviteLink(inviteCode: string): string {
   return `${window.location.origin}/?ref=${inviteCode}`;
 }
+
+const CHALLENGE_SEEN_KEY = 'dd_challenge_seen';
+
+/** Marks that this browser has already been routed through (or past) the
+ *  Challenge Flow landing screen. Prevents re-showing it on reload and
+ *  prevents a redirect loop with Preloader on an invalid/unresolvable code. */
+export function markChallengeSeen(): void {
+  localStorage.setItem(CHALLENGE_SEEN_KEY, '1');
+}
+
+export function hasSeenChallenge(): boolean {
+  return localStorage.getItem(CHALLENGE_SEEN_KEY) === '1';
+}
+
+/** Lightweight "does this browser already have an identity" check, used to
+ *  gate the Challenge Flow to first-time anonymous visitors only. Deliberately
+ *  does NOT call resolveIdentity() (which creates a guest profile row as a
+ *  side effect) — just peeks at local state + session. */
+export async function hasExistingSession(): Promise<boolean> {
+  if (hasGuestNickname()) return true;
+  const { data } = await supabase.auth.getSession();
+  return !!data.session?.user;
+}

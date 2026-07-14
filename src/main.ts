@@ -1,5 +1,8 @@
 import './game';
 import { capturePendingInviteFromUrl } from './lib/identity';
+import { injectGlobalStyles } from './lib/globalStyles';
 
-// Capture ?ref=CODE from a squad invite link before anything else runs
+injectGlobalStyles();
+
+// Capture ?ref=CODE from a friend invite link before anything else runs
 capturePendingInviteFromUrl();

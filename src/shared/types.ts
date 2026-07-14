@@ -55,6 +55,12 @@ export interface SquadEntry extends LadderEntry {
   invitedByUsername?: string;
 }
 
+export interface ChallengerSnapshot {
+  userId: string;
+  username: string;
+  bestEasyScore: number | null; // null = challenger has no Easy record yet
+}
+
 export interface Identity {
   userId: string;
   username: string;

@@ -1,6 +1,9 @@
 import Phaser from 'phaser';
 import { Boot } from './scenes/Boot';
 import { Preloader } from './scenes/Preloader';
+import { ChallengeLanding } from './scenes/ChallengeLanding';
+import { ChallengeTestRound } from './scenes/ChallengeTestRound';
+import { ChallengeResult } from './scenes/ChallengeResult';
 import { MainMenu } from './scenes/MainMenu';
 import { Game } from './scenes/Game';
 import { GameOver } from './scenes/GameOver';
@@ -14,7 +17,7 @@ export const config: Phaser.Types.Core.GameConfig = {
     mode: Phaser.Scale.RESIZE,
     autoCenter: Phaser.Scale.CENTER_BOTH,
   },
-  scene: [Boot, Preloader, MainMenu, Game, GameOver],
+  scene: [Boot, Preloader, ChallengeLanding, ChallengeTestRound, ChallengeResult, MainMenu, Game, GameOver],
 };
 
 export const phaserGame = new Phaser.Game(config);

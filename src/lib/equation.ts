@@ -1,7 +1,14 @@
 import type { Tier } from '../shared/types';
 
 interface Equation {
+  /** What's shown on screen, e.g. "47 + 23" (spaces included, for readability). */
   equation: string;
+  /**
+   * What the player must actually type to clear the round — the equation
+   * with spaces stripped out. Spaces never count toward accuracy or length.
+   * NOTE: this is a transcription target, NOT the solved/computed result.
+   * Digit Dash is a typing-speed game, not a math game.
+   */
   targetAnswer: string;
 }
 
@@ -9,95 +16,96 @@ function rnd(min: number, max: number): number {
   return Math.floor(Math.random() * (max - min + 1)) + min;
 }
 
-function fmt(n: number): string {
-  // Keep at most 2 decimal places, trim trailing zeros, no scientific notation
-  const rounded = Math.round(n * 100) / 100;
-  return String(rounded);
+function stripSpaces(s: string): string {
+  return s.replace(/\s+/g, '');
+}
+
+function padNum(n: number, digits: number): string {
+  return String(n).padStart(digits, '0');
 }
 
 /**
- * Generates an arithmetic "decode" equation whose difficulty scales with tier.
- * Easy: single-digit add/sub. Medium: two-digit, +/-, occasional decimals.
- * Hard: three-digit, mixed +/-, more decimals. Boss: multi-step chained operations.
+ * Generates the digit/operator string the player must transcribe.
+ * Each tier is LOCKED to one exact structural format — no randomized
+ * shape-switching within a tier, so difficulty stays consistent round
+ * to round. The player never has to compute anything; this only ever
+ * produces the string to be typed back.
+ *
+ *   easy:   single digit          e.g. "7 + 3"              → "7+3"
+ *   medium: two digits            e.g. "47 + 23"            → "47+23"
+ *   hard:   two decimals (X.XX)   e.g. "47.23 + 88.91"      → "47.23+88.91"
+ *   boss:   two decimals (XXXX.YYYY), exactly 19 chars typed
+ *           e.g. "1234.5678 + 8765.4321" → "1234.5678+8765.4321"
  */
 export function generateEquation(tier: Tier): Equation {
+  const op = Math.random() < 0.5 ? '+' : '-';
+
   switch (tier) {
     case 'easy': {
       const a = rnd(1, 9);
       const b = rnd(1, 9);
-      const op = Math.random() < 0.5 ? '+' : '-';
-      const [x, y] = op === '-' && a < b ? [b, a] : [a, b];
-      const answer = op === '+' ? x + y : x - y;
-      return { equation: `${x} ${op} ${y}`, targetAnswer: fmt(answer) };
+      const equation = `${a} ${op} ${b}`;
+      return { equation, targetAnswer: stripSpaces(equation) };
     }
     case 'medium': {
-      const useDecimal = Math.random() < 0.35;
       const a = rnd(10, 99);
       const b = rnd(10, 99);
-      const op = Math.random() < 0.5 ? '+' : '-';
-      const [x, y] = op === '-' && a < b ? [b, a] : [a, b];
-      const answer = op === '+' ? x + y : x - y;
-      if (useDecimal) {
-        const dx = rnd(1, 9) / 10;
-        return { equation: `${x}.${dx * 10} ${op} ${y}`, targetAnswer: fmt(answer + dx) };
-      }
-      return { equation: `${x} ${op} ${y}`, targetAnswer: fmt(answer) };
+      const equation = `${a} ${op} ${b}`;
+      return { equation, targetAnswer: stripSpaces(equation) };
     }
     case 'hard': {
-      const a = rnd(10, 999);
-      const b = rnd(10, 999);
-      const c = rnd(1, 50);
-      const op1 = Math.random() < 0.5 ? '+' : '-';
-      const op2 = Math.random() < 0.5 ? '+' : '-';
-      let result = a;
-      result = op1 === '+' ? result + b : result - b;
-      result = op2 === '+' ? result + c : result - c;
-      return { equation: `${a} ${op1} ${b} ${op2} ${c}`, targetAnswer: fmt(result) };
+      const a = `${rnd(10, 99)}.${padNum(rnd(0, 99), 2)}`;
+      const b = `${rnd(10, 99)}.${padNum(rnd(0, 99), 2)}`;
+      const equation = `${a} ${op} ${b}`;
+      return { equation, targetAnswer: stripSpaces(equation) };
     }
     case 'boss': {
-      const a = rnd(50, 999);
-      const b = rnd(10, 500);
-      const c = rnd(5, 99);
-      const d = rnd(1, 50);
-      const ops = ['+', '-', '+'].sort(() => Math.random() - 0.5);
-      let result = a;
-      const parts = [String(a)];
-      [b, c, d].forEach((v, i) => {
-        const op = ops[i % ops.length];
-        result = op === '+' ? result + v : result - v;
-        parts.push(op, String(v));
-      });
-      return { equation: parts.join(' '), targetAnswer: fmt(result) };
+      const a = `${rnd(1000, 9999)}.${padNum(rnd(0, 9999), 4)}`;
+      const b = `${rnd(1000, 9999)}.${padNum(rnd(0, 9999), 4)}`;
+      const equation = `${a} ${op} ${b}`; // targetAnswer is always exactly 19 chars
+      return { equation, targetAnswer: stripSpaces(equation) };
     }
   }
 }
 
-// Base time limit (seconds) for standard stages 1-5, per tier.
-// Ramps down slightly stage-over-stage within the tier for escalating pressure.
-const BASE_TIME_LIMIT: Record<Tier, number> = {
-  easy: 4.5,
-  medium: 6.5,
-  hard: 8.5,
-  boss: 11,
+// ── Timing (locked spec) ────────────────────────────────────────────────
+// Stages 1-5 ramp linearly from a start time down to an end time per tier.
+const RAMP: Record<Tier, { start: number; end: number }> = {
+  easy: { start: 2.0, end: 1.4 },
+  medium: { start: 4.0, end: 2.6 },
+  hard: { start: 6.0, end: 4.0 },
+  boss: { start: 8.0, end: 6.5 },
 };
 
 export function getTimeLimit(tier: Tier, roundIndex: number): number {
-  const base = BASE_TIME_LIMIT[tier];
-  const rampDown = (roundIndex - 1) * 0.15; // slight tightening across rounds 1-5
-  return Math.max(1.5, base - rampDown);
+  const { start, end } = RAMP[tier];
+  const t = Math.min(4, Math.max(0, roundIndex - 1)) / 4; // 0..1 across rounds 1-5
+  return start + (end - start) * t;
 }
 
-// Hidden bonus stages 6-10: multiplier tightens time each stage (0.90^n of the tier base)
-export function getEndlessTimeLimit(tier: Tier, roundIndex: number): number {
-  const base = BASE_TIME_LIMIT[tier];
-  const bonusStageNum = roundIndex - 5; // 1..5 within stages 6-10
-  return Math.max(1.0, base * Math.pow(0.9, bonusStageNum));
+/**
+ * Fixed benchmark (average seconds per round) a player must beat across a
+ * tier's basic 5 rounds to unlock hidden stages 6-10. Replaces the old
+ * dynamic community-median lookup entirely — no network call needed.
+ */
+export const UNLOCK_TARGETS: Record<Tier, number> = {
+  easy: 1.1,
+  medium: 1.6,
+  hard: 3.3,
+  boss: 5.5,
+};
+
+// Hidden stages 6-10: each stage tightens the previous limit by 5%.
+export function getEndlessTimeLimit(tier: Tier, stageIndex: number): number {
+  const base = UNLOCK_TARGETS[tier];
+  const factor = Math.pow(0.95, stageIndex - 6);
+  return parseFloat((base * factor).toFixed(3));
 }
 
-// Limit Break (stage 11): theoretically-unachievable-by-human-hands tight window
+// Stage 11 (Limit Break): base * 0.95^5, precomputed.
 export const LIMIT_BREAK_LIMITS: Record<Tier, number> = {
-  easy: 1.2,
-  medium: 1.4,
-  hard: 1.6,
-  boss: 1.8,
+  easy: 0.851,
+  medium: 1.238,
+  hard: 2.553,
+  boss: 4.256,
 };
